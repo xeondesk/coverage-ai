@@ -10,17 +10,13 @@ PYTEST_OPTS ?= --log-cli-level=INFO
 DOCKER_IMAGE ?= khulnasoft/coveragent
 DOCKER_TAG ?= latest
 DOCKER_PLATFORM ?= linux/amd64
-TERMINAL_SCRIPT := scripts/terminal-resilience.sh
-TMUX_SESSION ?= work
-TERMINAL_STATUS_LINES ?= 20
 
 SETTINGS_DIR := src/coveragent/settings
 TOML_FILES := $(foreach f,$(wildcard $(SETTINGS_DIR)/*.toml),--add-data "$(f):.")
 DIFF_COVER_TEMPLATES = $(shell $(PYTHON) -c "import pathlib, diff_cover; print(pathlib.Path(diff_cover.__file__).parent / 'templates')")
 
 .DEFAULT_GOAL := test
-.PHONY: help test e2e-test format build setup-installer installer clean e2e-docker-build-push \
-	terminal-attach terminal-ssh-config terminal-watch terminal-status
+.PHONY: help test e2e-test format build setup-installer installer clean e2e-docker-build-push
 
 help:
 	@echo "Usage: make <target>"
@@ -33,10 +29,6 @@ help:
 	@echo "  installer              Build the coveragent executable with PyInstaller"
 	@echo "  clean                  Remove generated reports, caches and build artifacts"
 	@echo "  e2e-docker-build-push  Build, run and push the e2e Docker image"
-	@echo "  terminal-attach        Attach to or create the $(TMUX_SESSION) tmux session"
-	@echo "  terminal-ssh-config    Configure SSH keepalive in ~/.ssh/config"
-	@echo "  terminal-watch         Stream network interface events"
-	@echo "  terminal-status        Show recent network events (last $(TERMINAL_STATUS_LINES))"
 
 # Run unit tests with Pytest
 test:
@@ -96,15 +88,3 @@ e2e-docker-build-push:
 	mkdir -p dist
 	$(DOCKER) run --platform $(DOCKER_PLATFORM) --rm --volume "$(CURDIR)/dist:/app/dist" $(DOCKER_IMAGE):$(DOCKER_TAG)
 	$(DOCKER) push $(DOCKER_IMAGE):$(DOCKER_TAG)
-
-terminal-attach:
-	TMUX_SESSION="$(TMUX_SESSION)" $(TERMINAL_SCRIPT) attach
-
-terminal-ssh-config:
-	$(TERMINAL_SCRIPT) ssh-config
-
-terminal-watch:
-	$(TERMINAL_SCRIPT) watch
-
-terminal-status:
-	$(TERMINAL_SCRIPT) status "$(TERMINAL_STATUS_LINES)"
