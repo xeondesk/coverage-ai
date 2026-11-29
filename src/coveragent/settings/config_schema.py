@@ -66,7 +66,7 @@ class CoverAgentConfig:
     code_coverage_report_path: str
     test_command: str
     test_command_dir: str
-    included_files: list[str] | None
+    included_files: Optional[list[str]]
     coverage_type: CoverageType
     report_filepath: str
     desired_coverage: int

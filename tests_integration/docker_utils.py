@@ -3,7 +3,7 @@ import os
 import tarfile
 
 from enum import Enum
-from typing import Any, Iterable
+from typing import Any, Iterable, Optional
 
 import docker
 
@@ -54,7 +54,7 @@ _STATUS_PREFIX_MAP: list[tuple[str, DockerStatus]] = [
 
 def get_docker_image(
     client: docker.DockerClient,
-    dockerfile: str | None,
+    dockerfile: Optional[str],
     docker_image: str,
     platform: str = "linux/amd64",
 ) -> str:
@@ -250,7 +250,7 @@ def run_docker_container(
     image: str,
     volumes: dict[str, Any],
     command: str = "/bin/sh -c 'tail -f /dev/null'",  # Keeps container alive
-    container_env: dict[str, Any] | None = None,
+    container_env: Optional[dict[str, Any]] = None,
     remove: bool = False,
 ) -> Container:
     """
@@ -561,7 +561,7 @@ def stream_docker_run_command_output(exec_start: Iterable[tuple[bytes, bytes]]) 
 
 
 def show_progress(
-    line: dict, progress: Progress, id_to_task: dict[str, int] | None = None
+    line: dict, progress: Progress, id_to_task: Optional[dict[str, int]] = None
 ) -> None:
     """
     Updates or creates progress tasks for Docker layer operations.

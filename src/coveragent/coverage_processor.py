@@ -444,6 +444,6 @@ class CoverageProcessor:
 
         return covered_lines, violation_lines, coverage_percentage
 
-    def get_file_extension(self, filename: str) -> str | None:
+    def get_file_extension(self, filename: str) -> Optional[str]:
         """Get the file extension from a given filename."""
         return os.path.splitext(filename)[1].lstrip(".")

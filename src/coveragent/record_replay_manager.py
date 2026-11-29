@@ -82,7 +82,7 @@ class RecordReplayManager:
         prompt: dict[str, Any],
         caller_name: str = "unknown_caller",
         fuzzy_lookup: bool = True,
-    ) -> tuple[str, int, int] | None:
+    ) -> Optional[tuple[str, int, int]]:
         """
         Load a recorded response if available.
 
@@ -346,7 +346,7 @@ class RecordReplayManager:
         threshold: int = SETTINGS.fuzzy_lookup_threshold,
         prefix_length: Optional[int] = SETTINGS.fuzzy_lookup_prefix_length,
         best_ratio: int = SETTINGS.fuzzy_lookup_best_ratio,
-    ) -> str | None:
+    ) -> Optional[str]:
         """Find the closest matching recorded prompt using fuzzy string matching.
 
         Args:
