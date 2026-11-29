@@ -31,6 +31,18 @@ def test_validate_source_accepts_predicates_and_anchors():
     assert result["pattern_count"] == 1
 
 
+def test_validate_source_ignores_delimiters_and_captures_in_comments_and_strings():
+    source = (
+        "; mismatched ] and @name.definition.comment\n"
+        r'["\"" "(;@name.definition.literal" _] @name.reference.call'
+    )
+
+    assert validate_source(source) == {
+        "pattern_count": 1,
+        "captures": ["name.reference.call"],
+    }
+
+
 def test_validate_source_rejects_bare_node_type():
     with pytest.raises(QuerySyntaxError, match="Expected a Tree-sitter node pattern"):
         validate_source("locals (attribute) @definition.variable")
