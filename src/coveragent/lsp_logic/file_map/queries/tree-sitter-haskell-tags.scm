@@ -1,49 +1,39 @@
-; Haskell language tags for repomap
-; Based on Haskell grammar patterns
+; HCL (HashiCorp Configuration Language) tags for repomap
+; Based on HCL grammar patterns
 
-; Function definitions
-(function
-  name: (variable) @name.definition.function) @definition.function
+; Variable definitions
+(variable_declaration
+  name: (identifier) @name.definition.variable) @definition.variable
 
-; Pattern function definitions
-(pattern_function
-  name: (variable) @name.definition.function) @definition.function
+; Resource definitions
+(resource
+  type: (identifier) @name.definition.class
+  name: (identifier) @name.definition.variable) @definition.class
 
-; Variable bindings (let, where)
-(bind
-  name: (variable) @name.definition.variable) @definition.variable
-
-; Type signatures
-(signature
-  name: (variable) @name.definition.function) @definition.function
-
-; Type definitions
-(data_type
-  name: (type) @name.definition.type) @definition.type
-
-; Newtype definitions
-(newtype
-  name: (type) @name.definition.type) @definition.type
-
-; Type class definitions
-(class
-  name: (type) @name.definition.class) @definition.class
-
-; Instance definitions
-(instance
-  name: (type) @name.definition.class) @definition.class
+; Data source definitions
+(data
+  type: (identifier) @name.definition.class
+  name: (identifier) @name.definition.variable) @definition.class
 
 ; Module definitions
 (module
-  name: (module_name) @name.definition.module) @definition.module
+  name: (identifier) @name.definition.module) @definition.module
 
-; Function calls
-(infix
-  left: (variable) @name.reference.call) @reference.call
+; Provider definitions
+(provider
+  name: (identifier) @name.definition.class) @definition.class
 
-(apply
-  function: (variable) @name.reference.call) @reference.call
+; Output definitions
+(output
+  name: (identifier) @name.definition.variable) @definition.variable
 
-; References to variables/types
-(variable) @ref
-(type) @ref
+; Local values definitions
+(locals
+  (attribute
+    name: (identifier) @name.definition.variable) @definition.variable)
+
+; Terraform blocks
+(terraform_block) @definition.class
+
+; References to variables/resources
+(identifier) @ref

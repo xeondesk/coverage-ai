@@ -3,12 +3,29 @@ from pathlib import Path
 
 from grep_ast import TreeContext
 from grep_ast.parsers import PARSERS, filename_to_lang
+from grep_ast.tsl import get_language, get_parser
 
-# from pygments.lexers import guess_lexer_for_filename
-# from pygments.token import Token
-from tree_sitter_languages import get_language, get_parser
+try:
+    from tree_sitter import QueryCursor
+except ImportError:
+    QueryCursor = None
 
 from coveragent.lsp_logic.file_map.queries.get_queries import get_queries_scheme
+
+LANGUAGE_ALIASES = {
+    "c_sharp": "csharp",
+    "commonlisp": "common_lisp",
+}
+
+
+def _collect_captures(query, root_node):
+    if QueryCursor is not None:
+        grouped = QueryCursor(query).captures(root_node)
+    else:
+        grouped = query.captures(root_node)
+    if isinstance(grouped, dict):
+        return [(node, tag) for tag, nodes in grouped.items() for node in nodes]
+    return list(grouped)
 
 
 class FileMap:
@@ -45,8 +62,10 @@ class FileMap:
 
     def summarize(self):
         query_results = self.get_query_results()
-        summary_str = self.query_processing(query_results)
-        return summary_str
+        if not query_results:
+            return ""
+        results, _ = query_results
+        return self.query_processing(results)
 
     def render_file_summary(self, lines_of_interest: list):
         code = self.code
@@ -90,9 +109,10 @@ class FileMap:
         if not lang:
             return
 
+        grammar_name = LANGUAGE_ALIASES.get(lang, lang)
         try:
-            language = get_language(lang)
-            parser = get_parser(lang)
+            language = get_language(grammar_name)
+            parser = get_parser(grammar_name)
         except Exception as err:
             print(f"Skipping file {fname_rel}: {err}")
             return
@@ -101,8 +121,13 @@ class FileMap:
         tree = parser.parse(bytes(code, "utf-8"))
 
         # Run the queries
-        query = language.query(query_scheme_str)
-        captures = list(query.captures(tree.root_node))
+        try:
+            query = language.query(query_scheme_str)
+        except AttributeError:
+            from tree_sitter import Query
+
+            query = Query(language, query_scheme_str)
+        captures = _collect_captures(query, tree.root_node)
 
         # Parse the results into a list of "def" and "ref" tags
         visited_set = set()
