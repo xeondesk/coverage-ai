@@ -15,7 +15,7 @@ If you're new, we encourage you to take a look at issues tagged with "[good firs
 * [Versioning](#versioning)
 * [Running Tests](#running-tests)
 * [Running the App Locally From Source](#running-the-app-locally-from-source)
-* 
+*
 
 ### Start With the Repository
 
@@ -93,11 +93,27 @@ Before merging to main make sure to manually increment the version number in `sr
 ### Running Tests
 Set up your development environment by running the `uv sync --dev` command as you did above.
 
+Run the following command to list all available Make targets:
+```shell
+make help
+```
+
 After setting up your environment run the following command:
 ```shell
 make test
 ```
 This will also generate all logs and output reports that are generated in `.github/workflows/ci_pipeline.yml`.
+
+### Pre-commit Hooks
+Install the hooks once after setting up your environment:
+```shell
+uv run pre-commit install
+```
+
+Run all hooks manually with:
+```shell
+uv run pre-commit run --all-files
+```
 
 ### Running the App Locally From Source
 

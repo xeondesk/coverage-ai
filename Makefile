@@ -19,7 +19,7 @@ TOML_FILES := $(foreach f,$(wildcard $(SETTINGS_DIR)/*.toml),--add-data "$(f):."
 DIFF_COVER_TEMPLATES = $(shell $(PYTHON) -c "import pathlib, diff_cover; print(pathlib.Path(diff_cover.__file__).parent / 'templates')")
 
 .DEFAULT_GOAL := test
-.PHONY: help test e2e-test format build setup-installer installer clean e2e-docker-build-push \
+.PHONY: help test e2e-test all-test format build setup-installer installer clean e2e-docker-build-push \
 	terminal-attach terminal-ssh-config terminal-watch terminal-status
 
 help:
@@ -27,6 +27,7 @@ help:
 	@echo ""
 	@echo "  test                   Run unit tests with coverage (min $(COVERAGE_FAIL_UNDER)%)"
 	@echo "  e2e-test               Run Docker e2e tests"
+	@echo "  all-test               Run unit tests and Docker e2e tests"
 	@echo "  format                 Format Python sources with Black"
 	@echo "  build                  Build wheel and sdist with uv"
 	@echo "  setup-installer        Sync dev dependencies needed by PyInstaller"
@@ -56,6 +57,9 @@ e2e-test:
 		--capture=no \
 		--junitxml=testLog_e2e.xml \
 		$(PYTEST_OPTS)
+
+# Run all test suites
+all-test: test e2e-test
 
 # Use Python Black to format python files
 format:

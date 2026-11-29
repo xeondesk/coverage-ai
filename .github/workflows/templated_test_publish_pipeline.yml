@@ -1,4 +1,4 @@
-name: Update Docker Image Reference on PR
+name: Publish Templated Test Images
 
 on:
   pull_request:
@@ -10,19 +10,30 @@ on:
     paths:
       - 'templated_tests/**'
 
+permissions:
+  contents: read
+
+concurrency:
+  group: templated-images-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   changed-files:
+    name: Detect changed templates
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       matrix: ${{ steps.changed-files.outputs.all_changed_files }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Get changed files
         id: changed-files
-        uses: tj-actions/changed-files@v44
+        uses: tj-actions/changed-files@v46
         with:
           matrix: true
           dir_names: true
@@ -32,19 +43,25 @@ jobs:
             templated_tests/README.md
 
   build-and-push-image:
+    name: Build and push ${{ matrix.files }}
     needs: changed-files
+    if: >-
+      needs.changed-files.outputs.matrix != '[]' &&
+      (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix: 
-        files: ${{fromJson(needs.changed-files.outputs.matrix)}}
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
-
+    strategy:
+      fail-fast: false
+      matrix:
+        files: ${{ fromJson(needs.changed-files.outputs.matrix) }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v2
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Log in to DockerHub
         uses: docker/login-action@v3
@@ -54,9 +71,12 @@ jobs:
 
       - name: Get Docker image name
         id: image_name
+        env:
+          MATRIX_FILES: ${{ matrix.files }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
-          image_name=$(echo ${{ matrix.files }} | sed 's/templated_tests\///')
-          echo "::set-output name=image_name::${{ secrets.DOCKERHUB_USERNAME }}/$image_name"
+          image_name="${MATRIX_FILES#templated_tests/}"
+          echo "image_name=${DOCKERHUB_USERNAME}/${image_name}" >> "$GITHUB_OUTPUT"
 
       - name: Docker metadata
         id: meta
@@ -67,7 +87,7 @@ jobs:
             type=raw,value={{sha}},event=pr
             type=raw,value=latest,enable={{is_default_branch}}
 
-      - name: Build and push Docker image to DockerHub
+      - name: Build and push Docker image
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.files }}

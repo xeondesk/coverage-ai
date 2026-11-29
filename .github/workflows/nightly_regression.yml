@@ -1,78 +1,82 @@
 name: Nightly Integration Tests
 
-# Define the events that will trigger this workflow
 on:
-  # Allow manual triggering of the workflow
+  schedule:
+    - cron: '0 3 * * *'
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-regression
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.12"
 
 jobs:
   build-executable:
+    name: Build executable
     runs-on: ubuntu-22.04
+    timeout-minutes: 60
     steps:
-    - uses: actions/checkout@v4
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.12'
-    
-    # Step to cache UV dependencies
-    - name: Cache UV dependencies
-      uses: actions/cache@v4
-      with:
-        path: |
-          ~/.cache/uv
-        key: ${{ runner.os }}-uv-${{ hashFiles('**/uv.lock') }}
-        restore-keys: |
-          ${{ runner.os }}-uv-
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-    - name: Install UV
-      uses: astral-sh/setup-uv@v3
-      with:
-        version: "latest"
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
 
-    - name: Install Dependencies
-      run: |
-        make setup-installer
-        uv sync --dev
-        uv pip install -e .
-    - name: Build Executable
-      run: make installer
-    - name: Upload Executable
-      uses: actions/upload-artifact@v4
-      with:
-        name: coveragent
-        path: dist/coveragent*
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: |
+          make setup-installer
+          uv pip install -e .
+
+      - name: Build executable
+        run: make installer
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: coveragent
+          path: dist/coveragent*
+          retention-days: 7
+          if-no-files-found: error
 
   run-integration-tests:
+    name: Run integration tests
     needs: build-executable
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     container:
       image: docker:latest
-      options: --privileged # Required for Docker-in-Docker
-
+      options: --privileged
     env:
       OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
-
     steps:
-    # Step 1: Check out the repository code
-    - name: Checkout repository
-      uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-    # Step 2: Download the artifact
-    - name: Download artifact
-      uses: actions/download-artifact@v4
-      with:
-        name: coveragent
-        path: dist/
+      - name: Download executable
+        uses: actions/download-artifact@v4
+        with:
+          name: coveragent
+          path: dist
 
-    # Step 3: Run integration tests
-    - name: Run integration tests
-      run: |
-        # Set permissions for dist/coveragent
-        chmod +x dist/coveragent
-
-        # Install bash
-        apk add --no-cache bash
-        
-        # Execute the shell script with bash
-        bash tests_integration/test_all.sh
+      - name: Run integration tests
+        run: |
+          chmod +x dist/coveragent
+          apk add --no-cache bash
+          bash tests_integration/test_all.sh

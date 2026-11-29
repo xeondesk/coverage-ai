@@ -8,16 +8,32 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+
 jobs:
-  # Checks for changes in version.txt (used for release job)
   changes:
+    name: Detect changes
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       version_changed: ${{ steps.filter.outputs.version_changed }}
       relevant_changes: ${{ steps.filter.outputs.relevant_changes }}
     steps:
-      - uses: actions/checkout@v3
-      - uses: dorny/paths-filter@v2
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Filter changed paths
+        uses: dorny/paths-filter@v3
         id: filter
         with:
           filters: |
@@ -28,88 +44,83 @@ jobs:
               - '!docs/**'
 
   test:
-    needs: [changes]
+    name: Unit tests
+    needs: changes
     if: needs.changes.outputs.relevant_changes == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v2
+      - name: Check out repository
+        uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # Ensures we fetch all history for all branches
+          fetch-depth: 0
+          persist-credentials: false
+
       - name: Set up Python
-        uses: actions/setup-python@v2
+        uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-      
-      # Step to cache UV dependencies
-      - name: Cache UV dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/uv
-          key: ${{ runner.os }}-uv-${{ hashFiles('**/uv.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-uv-
-      
-      - name: Install UV
-        uses: astral-sh/setup-uv@v3
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
         with:
           version: "latest"
-      
-      - name: Install dependencies using UV
+          enable-cache: true
+
+      - name: Install dependencies
         run: |
           uv sync --dev
           uv pip install -e .
-      
+
       - name: Run tests and generate reports
         env:
           OPENAI_API_KEY: "This_is_a_fake_API_key"
         run: make test
+
       - name: Upload test report
-        uses: actions/upload-artifact@v4
         if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: test-reports
           path: testLog.xml
+          if-no-files-found: warn
+
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
         if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: coverage-reports
           path: cobertura.xml
-        env:
-          pythonLocation: /opt/hostedtoolcache/Python/3.12.2/x64
-          LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.2/x64/lib
+          if-no-files-found: warn
 
   package-test:
+    name: Install built wheel
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v2
-      - name: Set up Python
-        uses: actions/setup-python@v2
+      - name: Check out repository
+        uses: actions/checkout@v4
         with:
-          python-version: '3.12'
-      
-      # Step to cache UV dependencies
-      - name: Cache UV dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/uv
-          key: ${{ runner.os }}-uv-${{ hashFiles('**/uv.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-uv-
+          persist-credentials: false
 
-      - name: Install UV
-        uses: astral-sh/setup-uv@v3
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
         with:
           version: "latest"
+          enable-cache: true
 
-      - name: Install dependencies using UV
+      - name: Install dependencies
         run: |
           uv sync --dev
           uv pip install -e .
-      - name: Build, Install and Test Package from Different Location
+
+      - name: Build, install and test package from a different location
         run: |
           uv build
           uv pip install dist/*.whl
@@ -118,181 +129,158 @@ jobs:
           coveragent --help
 
   build:
+    name: Build (${{ matrix.os }})
     needs: [test, changes]
     if: needs.changes.outputs.relevant_changes == 'true'
-    strategy:
-      matrix:
-       os: [ubuntu-22.04, windows-latest, macos-latest]
-
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-latest]
     steps:
-    - uses: actions/checkout@v2
-    - name: Set up Python
-      uses: actions/setup-python@v2
-      with:
-        python-version: '3.12'
-    
-    # Step to cache UV dependencies
-    - name: Cache UV dependencies
-      uses: actions/cache@v4
-      with:
-        path: |
-          ~/.cache/uv
-        key: ${{ runner.os }}-uv-${{ hashFiles('**/uv.lock') }}
-        restore-keys: |
-          ${{ runner.os }}-uv-
-      
-    - name: Install UV
-      uses: astral-sh/setup-uv@v3
-      with:
-        version: "latest"
-      
-    - name: Install Dependencies
-      run: |
-        uv sync --dev
-        uv pip install -e .
-      
-    - name: Build Executable
-      run: make installer
-      
-    - name: Test Executable (Windows)
-      if: ${{ matrix.os == 'windows-latest' }}
-      run: .\dist\coveragent.exe --help
-      shell: pwsh
-      
-    - name: Test Executable (Unix)
-      if: ${{ matrix.os != 'windows-latest' }}
-      run: ./dist/coveragent --help
-      shell: bash
-    - name: Upload Executable
-      uses: actions/upload-artifact@v4
-      with:
-        name: coveragent-${{ matrix.os }}
-        path: dist/coveragent*
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: |
+          uv sync --dev
+          uv pip install -e .
+
+      - name: Build executable
+        run: make installer
+
+      - name: Test executable (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: .\dist\coveragent.exe --help
+
+      - name: Test executable (Unix)
+        if: matrix.os != 'windows-latest'
+        shell: bash
+        run: ./dist/coveragent --help
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: coveragent-${{ matrix.os }}
+          path: dist/coveragent*
+          if-no-files-found: error
 
   e2e-test:
-    # This job will run after building binary because it needs the binary to run the E2E tests in Docker
+    name: Docker E2E tests
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v2
-      - name: Set up Python
-        uses: actions/setup-python@v2
+      - name: Check out repository
+        uses: actions/checkout@v4
         with:
-          python-version: '3.12'
+          persist-credentials: false
 
-      # Download the Ubuntu binary
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
       - name: Download Ubuntu executable
         uses: actions/download-artifact@v4
         with:
           name: coveragent-ubuntu-22.04
           path: dist
 
-      # Make the binary executable
       - name: Make binary executable
         run: chmod +x dist/coveragent
 
-      # Cache and install dependencies
-      - name: Cache UV dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/uv
-          key: ${{ runner.os }}-uv-${{ hashFiles('**/uv.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-uv-
-
-      - name: Install UV
-        uses: astral-sh/setup-uv@v3
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
         with:
           version: "latest"
+          enable-cache: true
 
-      - name: Install dependencies using UV
+      - name: Install dependencies
         run: |
           uv sync --dev
           uv pip install -e .
 
-      # Run the E2E Docker tests using the Makefile target `e2e-test`
       - name: Run E2E Docker tests
         env:
           OPENAI_API_KEY: "This_is_a_fake_API_key"
         run: |
+          set -o pipefail
           make e2e-test 2>&1 | tee e2e_test_full.log
 
-      # Upload E2E test reports
       - name: Upload E2E Docker test report
-        uses: actions/upload-artifact@v4
         if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: e2e-test-reports
           path: |
             testLog_e2e.xml
             e2e_test_full.log
+          if-no-files-found: warn
 
   release:
-    # This job will run only if the following conditions are met:
-    # - The event is a 'push' to the 'main' branch
-    # - The 'version.txt' file has changed
-    # - There are relevant changes outside 'README.md' and the 'docs/' folder
+    name: Create release
     needs: [build, changes, e2e-test]
     if: >
-      github.event_name == 'push' && 
+      github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       needs.changes.outputs.version_changed == 'true' &&
       needs.changes.outputs.relevant_changes == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
-    - uses: actions/checkout@v2
-    - name: Download executables (Ubuntu)
-      uses: actions/download-artifact@v4
-      with:
-        name: coveragent-ubuntu-22.04
-        path: dist/ubuntu-22.04
-    - uses: actions/download-artifact@v4
-      with:
-        name: coveragent-windows-latest
-        path: dist/windows-latest
-    - uses: actions/download-artifact@v4
-      with:
-        name: coveragent-macos-latest
-        path: dist/macos-latest
-    - name: Extract version
-      run: |
-        echo "VERSION=$(cat src/coveragent/version.txt)" >> $GITHUB_ENV
-    - name: Create Release
-      id: create_release
-      uses: actions/create-release@v1
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        tag_name: ${{ env.VERSION }}
-        release_name: Release ${{ env.VERSION }}
-        draft: false
-        prerelease: false
-    - name: Upload Release Asset (Ubuntu)
-      uses: actions/upload-release-asset@v1
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        upload_url: ${{ steps.create_release.outputs.upload_url }}
-        asset_path: dist/ubuntu-22.04/coveragent
-        asset_name: coveragent-ubuntu
-        asset_content_type: application/octet-stream
-    - name: Upload Release Asset (Windows)
-      uses: actions/upload-release-asset@v1
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        upload_url: ${{ steps.create_release.outputs.upload_url }}
-        asset_path: dist/windows-latest/coveragent.exe
-        asset_name: coveragent-windows.exe
-        asset_content_type: application/octet-stream
-    - name: Upload Release Asset (macOS)
-      uses: actions/upload-release-asset@v1
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        upload_url: ${{ steps.create_release.outputs.upload_url }}
-        asset_path: dist/macos-latest/coveragent
-        asset_name: coveragent-macos
-        asset_content_type: application/octet-stream
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download Ubuntu executable
+        uses: actions/download-artifact@v4
+        with:
+          name: coveragent-ubuntu-22.04
+          path: dist/ubuntu-22.04
+
+      - name: Download Windows executable
+        uses: actions/download-artifact@v4
+        with:
+          name: coveragent-windows-latest
+          path: dist/windows-latest
+
+      - name: Download macOS executable
+        uses: actions/download-artifact@v4
+        with:
+          name: coveragent-macos-latest
+          path: dist/macos-latest
+
+      - name: Extract version
+        id: version
+        run: echo "version=$(cat src/coveragent/version.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Create release and upload assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$VERSION" \
+            dist/ubuntu-22.04/coveragent \
+            dist/windows-latest/coveragent.exe \
+            dist/macos-latest/coveragent \
+            --title "Release $VERSION" \
+            --generate-notes

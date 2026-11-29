@@ -1,12 +1,244 @@
+"""Validate Tree-sitter tag query files without loading language grammars."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional, Sequence
+
+DEFAULT_QUERIES_DIR = (
+    Path(__file__).resolve().parents[1]
+    / "src"
+    / "coveragent"
+    / "lsp_logic"
+    / "file_map"
+    / "queries"
+)
+
+
+class QuerySyntaxError(ValueError):
+    def __init__(self, message: str, row: int, column: int) -> None:
+        super().__init__(f"{message} at line {row}, column {column}")
+        self.message = message
+        self.row = row
+        self.column = column
+
+
+@dataclass(frozen=True)
+class Token:
+    kind: str
+    value: str
+    row: int
+    column: int
+
+
+def tokenize(source: str) -> list[Token]:
+    tokens: list[Token] = []
+    row = 1
+    column = 1
+    index = 0
+    length = len(source)
+
+    def advance(text: str) -> None:
+        nonlocal row, column
+        for char in text:
+            if char == "\n":
+                row += 1
+                column = 1
+            else:
+                column += 1
+
+    def ident_char(char: str) -> bool:
+        return char.isalnum() or char in "_-"
+
+    while index < length:
+        char = source[index]
+        token_row, token_column = row, column
+
+        if char in " \t\r":
+            index += 1
+            advance(char)
+            continue
+
+        if char == "\n":
+            index += 1
+            advance(char)
+            continue
+
+        if char == ";":
+            while index < length and source[index] != "\n":
+                index += 1
+                advance(source[index - 1])
+            continue
+
+        if char == '"':
+            start = index
+            index += 1
+            while index < length:
+                if source[index] == "\\" and index + 1 < length:
+                    index += 2
+                    continue
+                if source[index] == '"':
+                    index += 1
+                    break
+                index += 1
+            else:
+                raise QuerySyntaxError("Unterminated string", token_row, token_column)
+            text = source[start:index]
+            tokens.append(Token("STRING", text, token_row, token_column))
+            advance(text)
+            continue
+
+        if char == "(" and index + 1 < length and source[index + 1] == "#":
+            start = index
+            index += 2
+            while index < length and (
+                source[index].isalnum() or source[index] in "_?!-"
+            ):
+                index += 1
+            text = source[start:index]
+            tokens.append(Token("PREDICATE", text, token_row, token_column))
+            advance(text)
+            continue
+
+        if char == "@":
+            start = index
+            index += 1
+            while index < length and (
+                ident_char(source[index]) or source[index] == "."
+            ):
+                index += 1
+            text = source[start:index]
+            tokens.append(Token("CAPTURE", text, token_row, token_column))
+            advance(text)
+            continue
+
+        if char == "!":
+            start = index
+            index += 1
+            while index < length and ident_char(source[index]):
+                index += 1
+            text = source[start:index]
+            kind = "NEGATED_FIELD" if len(text) > 1 else "IDENT"
+            tokens.append(Token(kind, text, token_row, token_column))
+            advance(text)
+            continue
+
+        if char.isalpha() or char == "_":
+            start = index
+            while index < length and ident_char(source[index]):
+                index += 1
+            text = source[start:index]
+            if index < length and source[index] == ":":
+                index += 1
+                kind = "FIELD"
+                advance(text + ":")
+            else:
+                kind = "IDENT"
+                advance(text)
+            tokens.append(Token(kind, text, token_row, token_column))
+            continue
+
+        if char == "(":
+            kind = "LPAREN"
+        elif char == ")":
+            kind = "RPAREN"
+        elif char == "[":
+            kind = "LBRACKET"
+        elif char == "]":
+            kind = "RBRACKET"
+        elif char in "*+?":
+            kind = "QUANTIFIER"
+        elif char == ".":
+            kind = "ANCHOR"
+        else:
+            raise QuerySyntaxError(
+                f"Unexpected character {char!r}", token_row, token_column
+            )
+
+        index += 1
+        tokens.append(Token(kind, char, token_row, token_column))
+        advance(char)
+
+    tokens.append(Token("EOF", "", row, column))
+    return tokens
+
+
+class QueryParser:
+    def __init__(self, tokens: list[Token]) -> None:
+        self.tokens = tokens
+        self.index = 0
+        self.captures: list[str] = []
+        self.pattern_count = 0
+
+    def current(self) -> Token:
+        return self.tokens[self.index]
+
+    def consume(self, kind: Optional[str] = None) -> Token:
+        token = self.current()
+        if kind is not None and token.kind != kind:
+            raise QuerySyntaxError(
+                f"Expected {kind}, found {token.kind}", token.row, token.column
+            )
+        if token.kind != "EOF":
+            self.index += 1
+        return token
+
+    def parse(self) -> dict[str, object]:
+        while self.current().kind != "EOF":
+            token = self.current()
+            if token.kind == "LPAREN":
+                self.parse_pattern()
+            elif token.kind == "LBRACKET":
+                self.parse_alternation()
+            elif token.kind == "STRING":
+                self.parse_pattern()
+            else:
+                raise QuerySyntaxError(
+                    "Expected a Tree-sitter node pattern", token.row, token.column
+                )
+            self.pattern_count += 1
+        return {
+            "pattern_count": self.pattern_count,
+            "captures": list(self.captures),
+        }
+
+    def parse_pattern(self) -> None:
+        token = self.current()
+        if token.kind == "LBRACKET":
+            self.parse_alternation()
+            return
+        if token.kind == "STRING":
+            self.consume("STRING")
+            self.parse_suffixes()
+            return
+        if token.kind != "LPAREN":
+            raise QuerySyntaxError(
+                "Expected a Tree-sitter node pattern", token.row, token.column
+            )
+
+        opening = self.consume("LPAREN")
+        if self.current().kind == "IDENT":
+            self.consume("IDENT")
+        while self.current().kind != "RPAREN":
+            token = self.current()
+            if token.kind == "EOF":
+                raise QuerySyntaxError(
+                    "Missing closing parenthesis", opening.row, opening.column
+                )
+            if token.kind in {"LPAREN", "LBRACKET", "STRING"}:
+                self.parse_pattern()
             elif token.kind == "FIELD":
                 self.consume("FIELD")
                 self.parse_pattern()
             elif token.kind == "NEGATED_FIELD":
                 self.consume("NEGATED_FIELD")
+            elif token.kind == "ANCHOR":
+                self.consume("ANCHOR")
             elif token.kind == "PREDICATE":
                 self.parse_predicate()
-            elif token.kind in {"LPAREN", "LBRACKET", "STRING"}:
-                self.parse_pattern()
             elif token.kind == "IDENT":
                 raise QuerySyntaxError(
                     "Child node types must be parenthesized, quoted, or part of an alternation",
@@ -46,20 +278,24 @@
         while self.current().kind != "RPAREN":
             token = self.current()
             if token.kind == "EOF":
-                raise QuerySyntaxError("Missing predicate closing parenthesis", token.row, token.column)
+                raise QuerySyntaxError(
+                    "Missing predicate closing parenthesis", token.row, token.column
+                )
             if token.kind == "CAPTURE":
                 self.parse_capture()
             elif token.kind in {"STRING", "IDENT"}:
                 self.consume()
             else:
                 raise QuerySyntaxError(
-                    f"Unexpected token {token.kind} in predicate", token.row, token.column
+                    f"Unexpected token {token.kind} in predicate",
+                    token.row,
+                    token.column,
                 )
         self.consume("RPAREN")
 
     def parse_capture(self) -> None:
         token = self.consume("CAPTURE")
-        self.captures.append(token.value)
+        self.captures.append(token.value[1:])
 
     def parse_suffixes(self) -> None:
         while self.current().kind in {"CAPTURE", "QUANTIFIER", "ANCHOR"}:
@@ -154,4 +390,3 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-  
