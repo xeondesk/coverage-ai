@@ -27,9 +27,9 @@ dependencies = [
     "dynaconf>=3.2.10",
     "wandb>=0.17.9",
     # LSP Dependencies
-    "grep_ast>=0.3.3",
-    "tree_sitter>=0.21.3",
-    "tree_sitter_languages>=1.10.2",
+    "grep-ast==0.9.0",
+    "tree-sitter==0.23.2",
+    "tree-sitter-language-pack==0.9.1",
     "jedi-language-server>=0.41.4",
     "fuzzywuzzy>=0.18.0",
     "python-levenshtein>=0.27.1",
@@ -47,6 +47,16 @@ dev = [
     "pytest-asyncio>=0.23.8",
     "pytest-timeout>=2.3.1",
     "fastapi>=0.111.1",
+]
+test = [
+    "pytest==8.4.2",
+    "pytest-cov==7.0.0",
+    "pytest-mock==3.14.0",
+    "pytest-asyncio==0.23.8",
+    "pytest-timeout==2.3.1",
+]
+security = [
+    "bandit==1.8.6",
 ]
 
 [project.scripts]
