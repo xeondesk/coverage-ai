@@ -1,0 +1,15 @@
+.git
+.env
+.env*.local
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.coverage
+coverage.xml
+cobertura.xml
+testLog*.xml
+run.log
+*.db
+build/
+dist/

@@ -1,46 +1,68 @@
 # Makefile
-DIFF_COVER_TEMPLATES=$(shell uv run python -c "import diff_cover, os; print(os.path.join(os.path.dirname(diff_cover.__file__), 'templates'))")
-TOML_FILES=$(shell find src/coveragent/settings -name "*.toml" | sed 's/.*/-\-add-data "&:."/' | tr '\n' ' ')
+UV ?= uv
+UVX ?= uvx
+PYTHON ?= $(UV) run python
+PYTEST ?= $(UV) run pytest
+DOCKER ?= docker
 
+COVERAGE_FAIL_UNDER ?= 65
+PYTEST_OPTS ?= --log-cli-level=INFO
 DOCKER_IMAGE ?= khulnasoft/coveragent
 DOCKER_TAG ?= latest
+DOCKER_PLATFORM ?= linux/amd64
 
-.PHONY: test build installer e2e-docker-build-push
+SETTINGS_DIR := src/coveragent/settings
+TOML_FILES := $(foreach f,$(wildcard $(SETTINGS_DIR)/*.toml),--add-data "$(f):.")
+DIFF_COVER_TEMPLATES = $(shell $(PYTHON) -c "import pathlib, diff_cover; print(pathlib.Path(diff_cover.__file__).parent / 'templates')")
+
+.DEFAULT_GOAL := test
+.PHONY: help test e2e-test format build setup-installer installer clean e2e-docker-build-push
+
+help:
+	@echo "Usage: make <target>"
+	@echo ""
+	@echo "  test                   Run unit tests with coverage (min $(COVERAGE_FAIL_UNDER)%)"
+	@echo "  e2e-test               Run Docker e2e tests"
+	@echo "  format                 Format Python sources with Black"
+	@echo "  build                  Build wheel and sdist with uv"
+	@echo "  setup-installer        Sync dev dependencies needed by PyInstaller"
+	@echo "  installer              Build the coveragent executable with PyInstaller"
+	@echo "  clean                  Remove generated reports, caches and build artifacts"
+	@echo "  e2e-docker-build-push  Build, run and push the e2e Docker image"
 
 # Run unit tests with Pytest
 test:
-	uv run pytest \
+	$(PYTEST) \
 		-m "not e2e_docker" \
 		--junitxml=testLog.xml \
 		--cov=coveragent \
 		--cov-config=pyproject.toml \
 		--cov-report=xml:cobertura.xml \
 		--cov-report=term \
-		--cov-fail-under=65 \
-		--log-cli-level=INFO
+		--cov-fail-under=$(COVERAGE_FAIL_UNDER) \
+		$(PYTEST_OPTS)
 
 e2e-test:
-	uv run pytest \
+	$(PYTEST) \
 		-m "e2e_docker" \
 		--capture=no \
 		--junitxml=testLog_e2e.xml \
-		--log-cli-level=INFO
+		$(PYTEST_OPTS)
 
 # Use Python Black to format python files
 format:
-	black .
+	$(UVX) black .
 
 # Generate wheel file using UV build command
 build:
-	uv build
+	$(UV) build
 
-# Initial global pip packages needed for running PyInstaller
 setup-installer:
-	uv add --dev pyinstaller wandb tree_sitter diff-cover
+	$(UV) sync --dev
 
 # Build an executable using Pyinstaller
 installer:
-	uv run pyinstaller \
+	$(UV) run pyinstaller \
 		--add-data "src/coveragent/version.txt:." \
 		$(TOML_FILES) \
 		--add-data "build_helpers/anthropic_tokenizer.json:litellm/litellm_core_utils/tokenizers" \
@@ -54,12 +76,15 @@ installer:
 		--name coveragent \
 		src/coveragent/main.py
 
+clean:
+	rm -rf .coverage coverage.xml cobertura.xml testLog.xml testLog_e2e.xml \
+		.pytest_cache build dist coveragent.spec
+
 # Build the coveragent installer Docker image (linux/amd64), run the
 # installer inside it to produce dist/coveragent, and push to the registry.
 # Override with: make e2e-docker-build-push DOCKER_IMAGE=org/name DOCKER_TAG=v1.0.0
 e2e-docker-build-push:
-	docker build --platform linux/amd64 -t $(DOCKER_IMAGE):$(DOCKER_TAG) -f Dockerfile .
+	$(DOCKER) build --platform $(DOCKER_PLATFORM) -t $(DOCKER_IMAGE):$(DOCKER_TAG) -f Dockerfile .
 	mkdir -p dist
-	docker run --platform linux/amd64 --rm --volume "$(PWD)/dist:/app/dist" $(DOCKER_IMAGE):$(DOCKER_TAG)
-	docker push $(DOCKER_IMAGE):$(DOCKER_TAG)
-
+	$(DOCKER) run --platform $(DOCKER_PLATFORM) --rm --volume "$(CURDIR)/dist:/app/dist" $(DOCKER_IMAGE):$(DOCKER_TAG)
+	$(DOCKER) push $(DOCKER_IMAGE):$(DOCKER_TAG)
