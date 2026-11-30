@@ -147,6 +147,8 @@ class QueryParser:
                 self.parse_pattern()
             elif token.kind == "NEGATED_FIELD":
                 self.consume("NEGATED_FIELD")
+            elif token.kind == "ANCHOR":
+                self.consume("ANCHOR")
             elif token.kind == "PREDICATE":
                 self.parse_predicate()
             elif token.kind in PATTERN_STARTS:
@@ -190,14 +192,18 @@ class QueryParser:
         while self.current().kind != "RPAREN":
             token = self.current()
             if token.kind == "EOF":
-                raise QuerySyntaxError("Missing predicate closing parenthesis", token.row, token.column)
+                raise QuerySyntaxError(
+                    "Missing predicate closing parenthesis", token.row, token.column
+                )
             if token.kind == "CAPTURE":
                 self.parse_capture()
             elif token.kind in {"STRING", "IDENT", "WILDCARD"}:
                 self.consume()
             else:
                 raise QuerySyntaxError(
-                    f"Unexpected token {token.kind} in predicate", token.row, token.column
+                    f"Unexpected token {token.kind} in predicate",
+                    token.row,
+                    token.column,
                 )
         self.consume("RPAREN")
 

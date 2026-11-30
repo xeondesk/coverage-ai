@@ -28,9 +28,9 @@
   name: (identifier) @name.definition.variable) @definition.variable
 
 ; Local values definitions
-locals
+(locals
   (attribute
-    name: (identifier) @name.definition.variable) @definition.variable
+    name: (identifier) @name.definition.variable) @definition.variable)
 
 ; Terraform blocks
 (terraform_block) @definition.class
