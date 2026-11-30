@@ -131,7 +131,9 @@ class QueryManager:
             with open(file_path, "r", encoding="utf-8") as f:
                 content = f.read()
 
-            content_hash = hashlib.md5(content.encode()).hexdigest()
+            content_hash = hashlib.md5(
+                content.encode(), usedforsecurity=False
+            ).hexdigest()
             stat = file_path.stat()
 
             # Validate query syntax
@@ -315,7 +317,9 @@ class QueryManager:
 
             # Update cache
             with self._lock:
-                content_hash = hashlib.md5(query_content.encode()).hexdigest()
+                content_hash = hashlib.md5(
+                    query_content.encode(), usedforsecurity=False
+                ).hexdigest()
                 self._query_cache[language] = query_content
 
                 query_info = QueryInfo(

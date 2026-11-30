@@ -71,29 +71,29 @@ def run_interactive_wizard(
 
     required_prompts = [
         {
-            "type": "path",
+            "type": "filepath",
             "name": "source_file_path",
             "message": "Source file to cover",
-            "path_type": "file",
-            "default": getattr(args, "source_file_path", "") or None,
+            "only_files": True,
+            "default": getattr(args, "source_file_path", "") or "",
             "validate": lambda p: bool(p) and os.path.isfile(os.path.expanduser(p)),
             "filter": lambda p: os.path.expanduser(p),
         },
         {
-            "type": "path",
+            "type": "filepath",
             "name": "test_file_path",
             "message": "Existing test file",
-            "path_type": "file",
-            "default": getattr(args, "test_file_path", "") or None,
+            "only_files": True,
+            "default": getattr(args, "test_file_path", "") or "",
             "validate": lambda p: bool(p) and os.path.isfile(os.path.expanduser(p)),
             "filter": lambda p: os.path.expanduser(p),
         },
         {
-            "type": "path",
+            "type": "filepath",
             "name": "code_coverage_report_path",
             "message": "Code coverage report file",
-            "path_type": "file",
-            "default": getattr(args, "code_coverage_report_path", "") or None,
+            "only_files": True,
+            "default": getattr(args, "code_coverage_report_path", "") or "",
             "validate": lambda p: bool(p) and os.path.isfile(os.path.expanduser(p)),
             "filter": lambda p: os.path.expanduser(p),
         },
@@ -101,7 +101,7 @@ def run_interactive_wizard(
             "type": "input",
             "name": "test_command",
             "message": "Test command used to generate the coverage report",
-            "default": getattr(args, "test_command", "") or None,
+            "default": getattr(args, "test_command", "") or "",
         },
     ]
     answers: Dict[str, Any] = prompt(required_prompts)
@@ -119,10 +119,10 @@ def run_interactive_wizard(
     if advanced.get("configure_advanced"):
         advanced_prompts = [
             {
-                "type": "path",
+                "type": "filepath",
                 "name": "project_root",
                 "message": "Project root directory",
-                "path_type": "dir",
+                "only_directories": True,
                 "default": getattr(args, "project_root", "") or os.getcwd(),
                 "filter": lambda p: os.path.abspath(os.path.expanduser(p)),
             },
@@ -138,7 +138,8 @@ def run_interactive_wizard(
                 "message": "Desired coverage (%)",
                 "default": getattr(args, "desired_coverage", None)
                 or settings.get("desired_coverage", 70),
-                "validate": lambda n: n is None or 0 <= n <= 100,
+                "validate": lambda n: n is None
+                or (str(n).lstrip("-").isdigit() and 0 <= int(n) <= 100),
                 "filter": int,
             },
             {
@@ -147,14 +148,15 @@ def run_interactive_wizard(
                 "message": "Maximum iterations",
                 "default": getattr(args, "max_iterations", None)
                 or settings.get("max_iterations", 3),
-                "validate": lambda n: n is None or n >= 1,
+                "validate": lambda n: n is None
+                or (str(n).lstrip("-").isdigit() and int(n) >= 1),
                 "filter": int,
             },
             {
                 "type": "input",
                 "name": "model",
                 "message": "LLM model",
-                "default": getattr(args, "model", "") or settings.get("model"),
+                "default": getattr(args, "model", "") or settings.get("model") or "",
             },
             {
                 "type": "list",

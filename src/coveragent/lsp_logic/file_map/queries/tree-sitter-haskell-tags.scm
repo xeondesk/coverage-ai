@@ -1,39 +1,34 @@
-; HCL (HashiCorp Configuration Language) tags for repomap
-; Based on HCL grammar patterns
+; Haskell tags for repomap
+; Based on tree-sitter-haskell grammar patterns
 
-; Variable definitions
-(variable_declaration
-  name: (identifier) @name.definition.variable) @definition.variable
+; Function definitions
+(function
+  name: (variable) @name.definition.function) @definition.function
 
-; Resource definitions
-(resource
-  type: (identifier) @name.definition.class
-  name: (identifier) @name.definition.variable) @definition.class
+; Data type definitions
+(data_type
+  name: (name) @name.definition.class) @definition.class
 
-; Data source definitions
-(data
-  type: (identifier) @name.definition.class
-  name: (identifier) @name.definition.variable) @definition.class
+; Type synonym definitions
+(type_synomym
+  name: (name) @name.definition.type) @definition.type
 
-; Module definitions
-(module
-  name: (identifier) @name.definition.module) @definition.module
+; Class definitions
+(class
+  name: (name) @name.definition.class) @definition.class
 
-; Provider definitions
-(provider
-  name: (identifier) @name.definition.class) @definition.class
+; Newtype definitions
+(newtype
+  name: (name) @name.definition.class) @definition.class
 
-; Output definitions
-(output
-  name: (identifier) @name.definition.variable) @definition.variable
+; Instance definitions
+(instance
+  name: (name) @name.definition.class) @definition.class
 
-; Local values definitions
-(locals
-  (attribute
-    name: (identifier) @name.definition.variable) @definition.variable)
+; Module header
+(header
+  module: (module
+    (module_id) @name.definition.module)) @definition.module
 
-; Terraform blocks
-(terraform_block) @definition.class
-
-; References to variables/resources
-(identifier) @ref
+; References to variables
+(variable) @ref

@@ -3,7 +3,7 @@
  ) @definition.class
 
 (class_declaration
-   bases: (base_list (_) @name.reference.class)
+   (base_list (identifier) @name.reference.class)
  ) @reference.class
 
 (interface_declaration
@@ -11,7 +11,7 @@
  ) @definition.interface
 
 (interface_declaration
- bases: (base_list (_) @name.reference.interface)
+ (base_list (identifier) @name.reference.interface)
  ) @reference.interface
 
 (method_declaration
@@ -22,24 +22,18 @@
  type: (identifier) @name.reference.class
  ) @reference.class
 
-(type_parameter_constraints_clause
- target: (identifier) @name.reference.class
- ) @reference.class
-
-(type_constraint
- type: (identifier) @name.reference.class
- ) @reference.class
-
-(variable_declaration
- type: (identifier) @name.reference.class
- ) @reference.class
-
 (invocation_expression
  function:
   (member_access_expression
     name: (identifier) @name.reference.send
  )
 ) @reference.send
+
+(invocation_expression
+  function: (identifier) @name.reference.call
+) @reference.call
+
+(identifier) @ref
 
 (namespace_declaration
  name: (identifier) @name.definition.module

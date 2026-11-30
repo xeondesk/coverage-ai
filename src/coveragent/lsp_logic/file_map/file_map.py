@@ -122,11 +122,15 @@ class FileMap:
 
         # Run the queries
         try:
-            query = language.query(query_scheme_str)
-        except AttributeError:
-            from tree_sitter import Query
+            try:
+                query = language.query(query_scheme_str)
+            except AttributeError:
+                from tree_sitter import Query
 
-            query = Query(language, query_scheme_str)
+                query = Query(language, query_scheme_str)
+        except Exception as err:
+            print(f"Skipping file {fname_rel}: invalid query for {lang}: {err}")
+            return
         captures = _collect_captures(query, tree.root_node)
 
         # Parse the results into a list of "def" and "ref" tags
