@@ -6,6 +6,7 @@ PYTEST ?= $(UV) run pytest
 DOCKER ?= docker
 
 COVERAGE_FAIL_UNDER ?= 65
+BENCHMARK_ARGS ?=
 PYTEST_OPTS ?= --log-cli-level=INFO
 DOCKER_IMAGE ?= khulnasoft/coveragent
 DOCKER_TAG ?= latest
@@ -16,7 +17,7 @@ TOML_FILES := $(foreach f,$(wildcard $(SETTINGS_DIR)/*.toml),--add-data "$(f):."
 DIFF_COVER_TEMPLATES = $(shell $(PYTHON) -c "import pathlib, diff_cover; print(pathlib.Path(diff_cover.__file__).parent / 'templates')")
 
 .DEFAULT_GOAL := test
-.PHONY: help test e2e-test format build setup-installer installer clean e2e-docker-build-push
+.PHONY: help test e2e-test format build setup-installer installer clean e2e-docker-build-push benchmark
 
 help:
 	@echo "Usage: make <target>"
@@ -24,6 +25,7 @@ help:
 	@echo "  test                   Run unit tests with coverage (min $(COVERAGE_FAIL_UNDER)%)"
 	@echo "  e2e-test               Run Docker e2e tests"
 	@echo "  all-test               Run unit tests and Docker e2e tests"
+	@echo "  benchmark              Run the query-loading benchmark"
 	@echo "  format                 Format Python sources with Black"
 	@echo "  build                  Build wheel and sdist with uv"
 	@echo "  setup-installer        Sync dev dependencies needed by PyInstaller"
@@ -52,6 +54,11 @@ e2e-test:
 
 # Run all test suites
 all-test: test e2e-test
+
+# Run the tree-sitter query-loading benchmark (benchmark_queries.py)
+# Override with: make benchmark BENCHMARK_ARGS="--json --output report.json"
+benchmark:
+	$(PYTHON) benchmark_queries.py $(BENCHMARK_ARGS)
 
 # Use Python Black to format python files
 format:

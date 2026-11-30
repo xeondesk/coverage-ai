@@ -8,8 +8,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 DEFAULT_QUERIES_DIR = (
-    Path(__file__).resolve().parents[1]
-    / "src/coveragent/lsp_logic/file_map/queries"
+    Path(__file__).resolve().parents[1] / "src/coveragent/lsp_logic/file_map/queries"
 )
 
 TOKEN_RE = re.compile(
@@ -85,6 +84,7 @@ class QueryParser:
         self.tokens = tokens
         self.index = 0
         self.captures: list[str] = []
+        self.node_captures: list[str] = []
 
     def current(self) -> Token:
         return self.tokens[self.index]
@@ -122,9 +122,6 @@ class QueryParser:
     def parse_parenthesized(self) -> None:
         opening = self.consume("LPAREN")
         first = self.current()
-        if first.kind == "PREDICATE":
-            self.parse_predicate()
-            return
         if first.kind in {"IDENT", "WILDCARD"}:
             self.consume()
         elif first.kind in PATTERN_STARTS:
@@ -150,6 +147,12 @@ class QueryParser:
             elif token.kind == "ANCHOR":
                 self.consume("ANCHOR")
             elif token.kind == "PREDICATE":
+                self.parse_predicate()
+            elif (
+                token.kind == "LPAREN"
+                and self.tokens[self.index + 1].kind == "PREDICATE"
+            ):
+                self.consume("LPAREN")
                 self.parse_predicate()
             elif token.kind in PATTERN_STARTS:
                 self.parse_pattern()
@@ -207,26 +210,30 @@ class QueryParser:
                 )
         self.consume("RPAREN")
 
-    def parse_capture(self) -> None:
+    def parse_capture(self, node_bound: bool = False) -> None:
         token = self.consume("CAPTURE")
-        self.captures.append(token.value[1:])
+        name = token.value[1:]
+        self.captures.append(name)
+        if node_bound:
+            self.node_captures.append(name)
 
     def parse_suffixes(self) -> None:
         while self.current().kind in {"CAPTURE", "QUANTIFIER", "ANCHOR"}:
             if self.current().kind == "CAPTURE":
-                self.parse_capture()
+                self.parse_capture(node_bound=True)
             else:
                 self.consume()
 
 
 def validate_source(source: str) -> dict[str, object]:
-    result = QueryParser(tokenize(source)).parse()
+    parser = QueryParser(tokenize(source))
+    result = parser.parse()
     captures = result["captures"]
     if not isinstance(captures, list):
         raise QuerySyntaxError("Invalid captures", 1, 1)
     if not any(
         capture.startswith("name.definition.") or capture.startswith("name.reference.")
-        for capture in captures
+        for capture in parser.node_captures
     ):
         raise QuerySyntaxError(
             "No @name.definition.* or @name.reference.* capture found", 1, 1
